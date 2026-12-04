@@ -1,0 +1,12 @@
+[project]
+name = "restapi"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi[standard]>=0.162.5",
+    "jwt>=1.4.0",
+    "passlib>=1.9.6",
+    "sqlalchemy>=2.0.58",
+]
