@@ -1,9 +1,9 @@
 from fastapi import APIRouter, HTTPException, Query, Response, status
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session, selectinload
 
 from API.database import DbSession
-from API.models import Order, OrderStatus, Role, User
+from API.models import Order, OrderStatus, Product, Role, User
 from API.schemas import ErrorOut, OrderCreate, OrderPage, OrderResponse, UNAUTHORIZED
 from API.security import CurrentUser
 
@@ -24,10 +24,27 @@ def get_accessible_order(order_id: int, current: User, db: Session) -> Order:
     response_model=OrderResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create an order",
-    responses=UNAUTHORIZED
+    responses={
+        **UNAUTHORIZED,
+        404: {"model": ErrorOut, "description": "Product does not exist."},
+        409: {"model": ErrorOut, "description": "Not enough stock."},
+    },
 )
 def create_order(data: OrderCreate, response: Response, current: CurrentUser, db: DbSession):
-    order = Order(**data.model_dump(), owner_id=current.id)
+    """Takes the current price from the product and reserves the ordered quantity from its stock."""
+    product = db.get(Product, data.product_id)
+    if product is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
+
+    reserved = db.execute(
+        update(Product)
+        .where(Product.id == product.id, Product.stock >= data.quantity)
+        .values(stock=Product.stock - data.quantity)
+    )
+    if reserved.rowcount == 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Not enough stock")
+
+    order = Order(owner_id=current.id, product_id=product.id, quantity=data.quantity, unit_price=product.price)
     db.add(order)
     db.commit()
     db.refresh(order)
@@ -45,7 +62,9 @@ def list_my_orders(current: CurrentUser, db: DbSession, page: int = Query(1, ge=
     """Returns only the logged-in user's orders, newest first."""
     query = select(Order).where(Order.owner_id == current.id)
     total = db.scalar(select(func.count()).select_from(query.subquery()))
-    orders = db.scalars(query.order_by(Order.id.desc()).offset((page - 1) * size).limit(size)).all()
+    orders = db.scalars(
+        query.options(selectinload(Order.product)).order_by(Order.id.desc()).offset((page - 1) * size).limit(size)
+    ).all()
     return OrderPage(items=orders, total=total, page=page, size=size)
 
 
@@ -59,7 +78,6 @@ def get_order(order_id: int, current: CurrentUser, db: DbSession):
     return get_accessible_order(order_id, current, db)
 
 
-
 @router.post(
     "/{order_id}/cancel",
     response_model=OrderResponse,
@@ -70,11 +88,15 @@ def get_order(order_id: int, current: CurrentUser, db: DbSession):
         409: {"model": ErrorOut, "description": "Only pending orders can be cancelled."},
     },
 )
-def cancel_order(order_id: int, current: CurrentUser, db:DbSession):
+def cancel_order(order_id: int, current: CurrentUser, db: DbSession):
+    """Puts the ordered quantity back into the product's stock."""
     order = get_accessible_order(order_id, current, db)
     if order.status != OrderStatus.pending:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only pending orders can be cancelled")
     order.status = OrderStatus.cancelled
+    db.execute(
+        update(Product).where(Product.id == order.product_id).values(stock=Product.stock + order.quantity)
+    )
     db.commit()
     db.refresh(order)
     return order

@@ -34,17 +34,22 @@ class Order(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    product: Mapped[str] = mapped_column(String(200))
-    quantity: Mapped[int] 
-    unit_price: Mapped[int]
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    quantity: Mapped[int]
+    unit_price: Mapped[int]  # copied from the product when ordering, so later price changes don't affect it
     status: Mapped[OrderStatus] = mapped_column(default=OrderStatus.pending)
-    created_at: Mapped[datetime] = mapped_column(server_default= func.now())
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     owner: Mapped["User"] = relationship(back_populates="orders")
+    product: Mapped["Product"] = relationship()
 
     @property
     def total(self) -> int:
         return self.quantity * self.unit_price
+
+    @property
+    def product_name(self) -> str:
+        return self.product.name
 
 
 class Product(Base):

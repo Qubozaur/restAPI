@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from API.database import DbSession
-from API.models import Product
+from API.models import Order, Product
 from API.schemas import UNAUTHORIZED, ErrorOut, ProductCreate, ProductPage, ProductResponse, ProductUpdate
 from API.security import require_admin
 
@@ -87,10 +87,16 @@ def update_product(product_id: int, data: ProductUpdate, db: DbSession):
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_admin)],
     summary="Delete a product",
-    responses={**ADMIN_ONLY, **PRODUCT_NOT_FOUND},
+    responses={
+        **ADMIN_ONLY,
+        **PRODUCT_NOT_FOUND,
+        409: {"model": ErrorOut, "description": "Product has orders. Set its stock to 0 instead."},
+    },
 )
 def delete_product(product_id: int, db: DbSession):
-    """Admin only. Also deletes the product's reviews."""
+    """Admin only. Also deletes the product's reviews. Products that were ordered can't be deleted."""
     product = get_product_or_404(product_id, db)
+    if db.scalar(select(exists().where(Order.product_id == product_id))):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Product has orders. Set its stock to 0 instead")
     db.delete(product)
     db.commit()

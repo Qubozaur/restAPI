@@ -44,12 +44,10 @@ class UserPage(BaseModel):
 
 # ORDER
 class OrderCreate(BaseModel):
-    model_config = ConfigDict(
-        json_schema_extra={"examples": [{"product": "Coffe mug", "quantity": 2, "unit_price": 500}]}
-    )
-    product: str = Field(min_length=1, max_length=200)
+    model_config = ConfigDict(json_schema_extra={"examples": [{"product_id": 1, "quantity": 2}]})
+
+    product_id: int = Field(ge=1)
     quantity: int = Field(ge=1, le=100)
-    unit_price: int = Field(gt=0, description="Price in cents e.g. 500 = 5.00.")
 
 
 class OrderResponse(BaseModel):
@@ -57,9 +55,10 @@ class OrderResponse(BaseModel):
 
     id: int
     owner_id: int
-    product: str
+    product_id: int
+    product_name: str
     quantity: int
-    unit_price: int
+    unit_price: int = Field(description="Price in cents at the moment of ordering.")
     total: int
     status: OrderStatus
     created_at: datetime
