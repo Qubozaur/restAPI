@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import ForeignKey, String, func
+from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from API.database import Base
@@ -26,6 +26,7 @@ class User(Base):
     hashed_pwd: Mapped[str]
     is_active: Mapped[bool] = mapped_column(default=True)
     orders: Mapped[list["Order"]] = relationship(back_populates="owner", cascade="all, delete-orphan")
+    reviews: Mapped[list["Review"]] = relationship(back_populates="author", cascade="all, delete-orphan")
 
 
 class Order(Base):
@@ -44,3 +45,44 @@ class Order(Base):
     @property
     def total(self) -> int:
         return self.quantity * self.unit_price
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), index=True)
+    description: Mapped[str] = mapped_column(String(1000), default="")
+    price: Mapped[int]
+    stock: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    reviews: Mapped[list["Review"]] = relationship(back_populates="product", cascade="all, delete-orphan")
+
+    @property
+    def review_count(self) -> int:
+        return len(self.reviews)
+
+    @property
+    def average_rating(self) -> float | None:
+        if not self.reviews:
+            return None
+        return round(sum(review.rating for review in self.reviews) / len(self.reviews), 2)
+
+
+class Review(Base):
+    __tablename__ = "reviews"
+    __table_args__ = (
+        UniqueConstraint("product_id", "author_id", name="uq_review_product_author"),
+        CheckConstraint("rating BETWEEN 1 AND 5", name="ck_review_rating"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    rating: Mapped[int]
+    comment: Mapped[str] = mapped_column(String(1000), default="")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    product: Mapped["Product"] = relationship(back_populates="reviews")
+    author: Mapped["User"] = relationship(back_populates="reviews")

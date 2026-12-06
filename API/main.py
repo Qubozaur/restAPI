@@ -1,7 +1,7 @@
 from fastapi import FastAPI
  
 from API.database import Base, engine
-from API.routers import auth, users, orders
+from API.routers import auth, orders, products, reviews, users
 
 Base.metadata.create_all(engine)
 
@@ -20,11 +20,15 @@ User accounts with JWT authentication.
         {"name": "auth", "description": "Logging in."},
         {"name": "users", "description": "Registering and managing user accounts."},
         {"name": "orders", "description": "Creating and managing your orders."},
+        {"name": "products", "description": "Product catalog. Anyone can browse, only admins can edit."},
+        {"name": "reviews", "description": "Product reviews. One review per user per product."},
     ],
 )
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(orders.router)
+app.include_router(products.router)
+app.include_router(reviews.router)
 
 
 @app.get("/", include_in_schema=False)
