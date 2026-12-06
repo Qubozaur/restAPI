@@ -73,8 +73,8 @@ class Product(Base):
 class Review(Base):
     __tablename__ = "reviews"
     __table_args__ = (
-        UniqueConstraint("product_id", "author_id", name="uq_review_product_author"),
-        CheckConstraint("rating BETWEEN 1 AND 5", name="ck_review_rating"),
+        UniqueConstraint("product_id", "author_id"),
+        CheckConstraint("rating BETWEEN 1 AND 5", name="rating_range"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

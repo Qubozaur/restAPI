@@ -1,9 +1,6 @@
 from fastapi import FastAPI
  
-from API.database import Base, engine
 from API.routers import auth, orders, products, reviews, users
-
-Base.metadata.create_all(engine)
 
 app = FastAPI(
     title="Users API",
